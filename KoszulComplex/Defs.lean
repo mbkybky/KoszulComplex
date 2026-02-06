@@ -1,5 +1,4 @@
 import Mathlib
-import KoszulComplex.cycleIcc
 
 universe w v u
 
