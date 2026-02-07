@@ -5,8 +5,7 @@ universe w v u
 lemma Z_simp (R : Type u) [Ring R] {L : Type v} [AddCommGroup L] [Module R L]
   (k : ℕ) (x : L): (-1 : ℤˣ) ^ k • x = ((-1 : R) ^ k) • x := by
   rcases Nat.even_or_odd k with ch | ch <;>
-    simp only [ch, Even.neg_pow, one_pow, one_smul, ch, Odd.neg_one_pow, Units.neg_smul,
-    neg_smul]
+    simp only [Even.neg_pow, one_pow, one_smul, ch, Odd.neg_one_pow, Units.neg_smul, neg_smul]
 
 lemma lt_ne {n : ℕ}{i j : Fin (n + 1)} (hij : i < j) : NeZero n := by
   by_contra ne
@@ -21,28 +20,50 @@ open ExteriorAlgebra ModuleCat CategoryTheory Fin Function
 omit [AddCommGroup L] in
 theorem succAbove_comp_cycleIcc [NeZero n] (x : Fin (n + 1) → L) (i j : Fin (n + 1))
     (eq : x i = x j) (ilt : i.1 < n) (jlt : (j - 1).1 < n) (lt : i < j) (hij : castLT i ilt ≤
-    castLT (j - 1) jlt) : x ∘ i.succAbove = x ∘ j.succAbove ∘ (cycleIcc hij) := by
+    castLT (j - 1) jlt) :
+    x ∘ i.succAbove = x ∘ j.succAbove ∘ ⇑(Fin.cycleIcc (castLT i ilt) (castLT (j - 1) jlt)) := by
   ext k
   simp [succAbove]
   by_cases ch : k.castSucc < i
-  · simp [cycleIcc_of_gt hij ch, ch, lt_trans ch lt]
+  · have hk : k < castLT i ilt := by
+      have hk' : k.castSucc < (castLT i ilt).castSucc := by
+        simpa [Fin.castSucc_castLT i ilt] using ch
+      exact (Fin.castSucc_lt_castSucc_iff.mp hk')
+    simp [Fin.cycleIcc_of_lt (i := castLT i ilt) (j := castLT (j - 1) jlt) hk, ch, lt_trans ch lt]
   simp [ch]
   by_cases ch1 : (j - 1).castLT jlt < k
   · have : ¬ k.castSucc < j := by
       simp [not_lt, lt_def, val_sub_one_of_ne_zero (ne_zero_of_lt lt)] at ch1 ⊢; omega
-    simp [cycleIcc_of_le hij ch1, this]
+    simp [Fin.cycleIcc_of_gt (i := castLT i ilt) (j := castLT (j - 1) jlt) ch1, this]
   simp at ch ch1
   by_cases ch2 : k < (j - 1).castLT jlt
   · have : (k + 1).castSucc < j := by
-      rw [lt_def, coe_castSucc, val_add_one_of_lt' ch2]
+      have hk1 : (k : ℕ) + 1 < n := by
+        have hklt : (k : ℕ) + 1 ≤ (j - 1).castLT jlt := by
+          exact Nat.succ_le_of_lt (by simpa [lt_def] using ch2)
+        exact lt_of_le_of_lt hklt (by simpa [Fin.val_castLT] using jlt)
+      rw [lt_def, Fin.val_castSucc, Fin.val_add_one_of_lt' hk1]
       simp [lt_def, val_sub_one_of_ne_zero (ne_zero_of_lt lt)] at ch2
       omega
-    simp [cycleIcc_of_lt hij ch ch2, this]; congr
-    exact eq_of_val_eq (by simp [val_add_one_of_lt' ch2])
+    have hik : castLT i ilt ≤ k := by
+      have : (castLT i ilt).castSucc ≤ k.castSucc := by
+        simpa [Fin.castSucc_castLT i ilt] using ch
+      exact (Fin.castSucc_le_castSucc_iff.mp this)
+    simp [Fin.cycleIcc_of_ge_of_lt (i := castLT i ilt) (j := castLT (j - 1) jlt) hik ch2, this]
+    congr
+    have hk1 : (k : ℕ) + 1 < n := by
+      have hklt : (k : ℕ) + 1 ≤ (j - 1).castLT jlt := by
+        exact Nat.succ_le_of_lt (by simpa [lt_def] using ch2)
+      exact lt_of_le_of_lt hklt (by simpa [Fin.val_castLT] using jlt)
+    exact eq_of_val_eq (by simp [Fin.val_add_one_of_lt' hk1])
   simp at ch2
-  have : (cycleIcc hij) k = i.castLT ilt := by rw [← le_antisymm ch2 ch1, cycleIcc_of_eq hij]
+  have hk : k = (j - 1).castLT jlt := by
+    exact le_antisymm ch1 ch2
+  have : (Fin.cycleIcc (castLT i ilt) (castLT (j - 1) jlt)) k = castLT i ilt := by
+    simpa [hk] using
+      (Fin.cycleIcc_of_last (i := castLT i ilt) (j := castLT (j - 1) jlt) hij)
   simp [this, lt, eq]; congr; exact eq_of_val_eq
-    (by simp [← le_antisymm ch2 ch1, val_sub_one_of_ne_zero (ne_zero_of_lt lt)]; omega)
+    (by simp [hk, val_sub_one_of_ne_zero (ne_zero_of_lt lt)]; omega)
 
 lemma step1 [NeZero n] {x : Fin (n + 1) → L} {i j : Fin (n + 1)} (eq : x i = x j) (lt : i < j) :
     ((-1) ^ i.1 * f (x i)) • (exteriorPower.ιMulti R n) (x ∘ i.succAbove)
@@ -52,11 +73,14 @@ lemma step1 [NeZero n] {x : Fin (n + 1) → L} {i j : Fin (n + 1)} (eq : x i = x
   have hij : castLT i ilt ≤ castLT (j - 1) jlt := by
     simp [le_def, val_sub_one_of_ne_zero (ne_zero_of_lt lt)]; omega
   rw [succAbove_comp_cycleIcc n x i j eq ilt jlt lt hij]
-  show ((-1) ^ i.1 * f (x i)) • ((exteriorPower.ιMulti R n) ((x ∘ j.succAbove) ∘ ⇑(cycleIcc hij)))
+  show ((-1) ^ i.1 * f (x i)) •
+        ((exteriorPower.ιMulti R n)
+          ((x ∘ j.succAbove) ∘ ⇑(Fin.cycleIcc (castLT i ilt) (castLT (j - 1) jlt))))
       + ((-1) ^ j.1 * f (x j)) • (exteriorPower.ιMulti R n) (x ∘ j.succAbove) = 0
   simp only [eq,
-    AlternatingMap.map_perm (exteriorPower.ιMulti R n) (x ∘ j.succAbove) (cycleIcc hij),
-    sign_cycleIcc, coe_castLT,
+    AlternatingMap.map_perm (exteriorPower.ιMulti R n) (x ∘ j.succAbove)
+      (Fin.cycleIcc (castLT i ilt) (castLT (j - 1) jlt)),
+    Fin.sign_cycleIcc_of_le hij, val_castLT,
     Z_simp R ((j - 1).1 - i.1) ((exteriorPower.ιMulti R n) (x ∘ j.succAbove))]
   have : (-1 : R) ^ i.1 * (-1 : R) ^ ((j - 1).1 - i.1) + (-1) ^ j.1 = 0 := by
     have : i.1 + (j.1 - 1 - i.1) = j.1 - 1 := by omega
@@ -71,9 +95,9 @@ lemma step2 {x : Fin (n + 1) → L} {i j : Fin (n + 1)} (eq : x i = x j) (neq : 
     ∀ (k : Fin (n + 1)), k ≠ i ∧ k ≠ j → ((-1) ^ k.1 * f (x k)) • (exteriorPower.ιMulti R n)
     (x ∘ k.succAbove) = 0 := fun k hk ↦ by
   have i_in : i ∈ Set.range k.succAbove := by
-    simp [Fin.range_succAbove k, Set.mem_compl_singleton_iff, hk.1.symm]
+    simp [Fin.range_succAbove k, hk.1.symm]
   have j_in : j ∈ Set.range k.succAbove := by
-    simp [Fin.range_succAbove k, Set.mem_compl_singleton_iff, hk.2.symm]
+    simp [Fin.range_succAbove k, hk.2.symm]
   have neq : (Set.rangeSplitting k.succAbove ⟨i, i_in⟩) ≠
              (Set.rangeSplitting k.succAbove ⟨j, j_in⟩) := fun eq ↦ by
     have eq: k.succAbove (Set.rangeSplitting k.succAbove ⟨i, i_in⟩)
@@ -96,8 +120,16 @@ noncomputable def exteriorPower.contraction_aux : AlternatingMap R L (⋀[R]^n L
     congr
     by_cases hw : w = i
     · rw [hw, update_self, update_self, update_self, map_add, add_smul]
-      congr <;> (funext k ; rw [comp_apply, comp_apply, update_of_ne (i.succAbove_ne k),
-        update_of_ne (i.succAbove_ne k)])
+      have hxy : (update m i (x + y)).comp i.succAbove = m.comp i.succAbove := by
+        funext k
+        simp [Function.comp, i.succAbove_ne k]
+      have hx : (update m i x).comp i.succAbove = m.comp i.succAbove := by
+        funext k
+        simp [Function.comp, i.succAbove_ne k]
+      have hy : (update m i y).comp i.succAbove = m.comp i.succAbove := by
+        funext k
+        simp [Function.comp, i.succAbove_ne k]
+      simp [hxy, hx, hy]
     · rw [update_of_ne hw, update_of_ne hw, update_of_ne hw, ← smul_add]
       congr
       obtain ⟨j, hj⟩ : ∃ j : Fin n, w.succAbove j = i :=
@@ -109,11 +141,18 @@ noncomputable def exteriorPower.contraction_aux : AlternatingMap R L (⋀[R]^n L
     congr
     funext j
     by_cases jeqi : j = i
-    · rw [jeqi, update_self, update_self, map_smul, smul_eq_mul, ← smul_assoc, smul_eq_mul,
-        ← mul_assoc, ← mul_assoc, mul_comm _ r]
-      congr
-      funext k
-      simp only [comp_apply, ne_eq, succAbove_ne i k, not_false_eq_true, update_of_ne]
+    · subst j
+      have hrx : (update m i (r • x)).comp i.succAbove = m.comp i.succAbove := by
+        funext k
+        simp [Function.comp, i.succAbove_ne k]
+      have hx : (update m i x).comp i.succAbove = m.comp i.succAbove := by
+        funext k
+        simp [Function.comp, i.succAbove_ne k]
+      rw [hrx, hx]
+      simp only [update_self, map_smul, smul_eq_mul]
+      rw [smul_smul]
+      congr 1
+      ring
     · simp only [ne_eq, jeqi, not_false_eq_true, update_of_ne]
       rw [smul_comm]
       congr
@@ -123,7 +162,7 @@ noncomputable def exteriorPower.contraction_aux : AlternatingMap R L (⋀[R]^n L
       rw [this _, this _, AlternatingMap.map_update_smul]
   map_eq_zero_of_eq' x i j eq neq := by
     wlog le : i ≤ j
-    · simp [neq] at le
+    · simp only [not_le] at le
       exact this f n x j i eq.symm neq.symm (le_of_lt le)
     have hij : i < j := lt_of_le_of_ne le neq
     have : NeZero n := lt_ne hij
@@ -139,7 +178,7 @@ lemma aux1 {m} {j : Fin (m + 1 + 1)} {i : Fin (m + 1)} (hij : j.1 ≤ i.1) :
   ext k
   simp only [Function.comp_apply, succAbove, castSucc_lt_succ_iff]
   split_ifs <;> try omega
-  all_goals (expose_names; try simp[h, h_1, h_2, h_3, hij]; try contradiction)
+  all_goals (expose_names; try simp; try contradiction)
   · have : k.1 + 1 < j.1 := h_3
     have : i.1 ≤ k.1 := not_lt.1 h_2; omega
   · have : k.1 < i.1 := Nat.lt_of_lt_of_le h hij
@@ -165,14 +204,12 @@ noncomputable def koszulComplex :
   simp_rw [ModuleCat.exteriorPower.desc_mk, exteriorPower.desc, hom_ofHom]
   convert_to
     (exteriorPower.alternatingMapLinearEquiv (exteriorPower.contraction_aux f m))
-    (∑ᶠ (i : Fin (m + 1 + 1)), ((-1) ^ ↑i * f (g i)) • (exteriorPower.ιMulti R (m + 1))
-      (g ∘ i.succAbove)) = 0
+      (∑ᶠ (i : Fin (m + 1 + 1)), ((-1 : R) ^ i.1 * f (g i)) • (exteriorPower.ιMulti R (m + 1))
+        (g ∘ i.succAbove)) = 0
   simp only [finsum_eq_sum_of_fintype, map_sum, map_smul,
     exteriorPower.alternatingMapLinearEquiv_apply_ιMulti]
-  show ∑ j, ((-1) ^ ↑j * f (g j)) • (∑ᶠ i : Fin (m + 1),
-    ((- 1 : R) ^ i.1 * (f ((g ∘ j.succAbove) i))) • exteriorPower.ιMulti R m
-      ((g ∘ j.succAbove).comp i.succAbove)) = 0
-  simp only [Function.comp_apply, finsum_eq_sum_of_fintype]
+  -- unfold `contraction_aux` and rewrite `finsum` as a finite sum
+  simp [exteriorPower.contraction_aux, Function.comp_apply, finsum_eq_sum_of_fintype]
   conv => enter [1, 2, j, 2, 2, i, 2, 2]; rw [comp_assoc]
   conv => enter [1, 2, j]; rw [Finset.smul_sum]
   conv =>
@@ -222,16 +259,24 @@ noncomputable def koszulComplex :
     · exact fun _ ↦ trivial
     · simp only [Set.mem_univ, Set.iUnion_coe_set, Set.mem_iUnion, Prod.exists,
         forall_const, left_down, t]
-      by_cases hx' : x.1 ≤ x.2
-      · use x.1, x.2,
-          (by simpa only [Prod.mk.eta, Set.mem_setOf_eq, coe_eq_castSucc] using hx')
-        simp only [Prod.mk.eta, Set.mem_insert_iff, Set.mem_singleton_iff, true_or]
-      · simp only [coe_eq_castSucc, not_le] at hx'
-        use x.2, x.1.pred (ne_of_val_ne <| Nat.ne_zero_of_lt hx')
-        simp only [coe_eq_castSucc, succ_pred, coe_castSucc, Fin.eta, Prod.mk.eta,
-          Set.mem_insert_iff, Set.mem_singleton_iff, or_true, Set.mem_setOf_eq, coe_pred,
-          exists_prop, and_true]
-        exact Nat.le_sub_one_of_lt hx'
+      by_cases hx' : x.1.1 ≤ x.2.1
+      · refine ⟨x.1, x.2, (by simpa [Prod.mk.eta, Set.mem_setOf_eq] using hx'), ?_⟩
+        simp [Prod.mk.eta]
+      · have hxlt : x.2.1 < x.1.1 := Nat.lt_of_not_ge hx'
+        have hx0val : (x.1.1 : ℕ) ≠ 0 :=
+          Nat.ne_zero_of_lt (Nat.lt_of_le_of_lt (Nat.zero_le x.2.1) hxlt)
+        have hx0 : x.1 ≠ 0 := by
+          apply Fin.ne_of_val_ne
+          simpa using hx0val
+        refine ⟨x.2.castSucc, x.1.pred hx0,
+          (by
+            simpa [Prod.mk.eta, Set.mem_setOf_eq, Fin.val_castSucc, Fin.val_pred] using
+              (Nat.le_sub_one_of_lt hxlt)),
+          ?_⟩
+        right
+        ext
+        · simp
+        · simp [Fin.val_castSucc]
   have := finsum_mem_iUnion pair
     (fun i ↦ by simp only [Set.finite_singleton, Set.Finite.insert, t]) (f := h₀)
   simp only [union, Set.mem_univ, finsum_true, finsum_eq_sum_of_fintype] at this
@@ -251,7 +296,7 @@ noncomputable def koszulComplex :
       rw [Set.toFinset_insert, Set.toFinset_singleton, finsum_mem_finset_eq_sum h₀ _,
         Finset.sum_pair]
       intro h
-      simp only [Prod.ext_iff, Set.mem_setOf_eq] at h
+      simp only [Prod.ext_iff] at h
       have := h.2
       simp_rw [h.1, ← Fin.val_inj] at this
       simp only [val_succ, Nat.left_eq_add, one_ne_zero] at this
@@ -279,16 +324,22 @@ section twisted
 variable {R : Type u} [CommRing R] (M : ModuleCat.{w} R)
 
 noncomputable def ModuleCat.tensorRight : (ModuleCat.{v} R) ⥤ (ModuleCat.{max v w} R) where
-  obj N := ModuleCat.MonoidalCategory.tensorObj N M
-  map N := ModuleCat.MonoidalCategory.whiskerRight N M
-  map_id _ := ModuleCat.hom_ext (TensorProduct.ext rfl)
-  map_comp _ _ := ModuleCat.hom_ext (TensorProduct.ext rfl)
+  obj N := ModuleCat.of R (TensorProduct R N M)
+  map f := ModuleCat.ofHom (LinearMap.rTensor (M := (M : Type w)) (f := f.hom))
+  map_id _ := by
+    ext x y
+    rfl
+  map_comp _ _ := by
+    ext x y
+    rfl
 
 instance : (ModuleCat.tensorRight M).Additive where
   map_add := by
-    refine ModuleCat.hom_ext (TensorProduct.ext ?_)
-    simp only [tensorRight, ModuleCat.MonoidalCategory.whiskerRight, hom_add, LinearMap.rTensor_add]
-    rfl
+    intro X Y f g
+    apply ModuleCat.hom_ext
+    apply TensorProduct.ext'
+    intro x y
+    simp [tensorRight, LinearMap.rTensor_add]
 
 variable {R : Type u} [CommRing R] (L : Type v) [AddCommGroup L] [Module R L] (f : L →ₗ[R] R)
   (M : ModuleCat.{w} R) (n : ℕ) (rs : List R)
